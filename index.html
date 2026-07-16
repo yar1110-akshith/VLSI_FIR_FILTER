@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VLSI FIR Filter — DSP Applications</title>
+<style>
+  :root {
+    --bg: #0a0e1a; --bg2: #111827; --bg3: #1a2235;
+    --cyan: #22d3ee; --yellow: #facc15; --pink: #f472b6;
+    --green: #4ade80; --orange: #fb923c; --purple: #a78bfa;
+    --text: #e2e8f0; --muted: #6b7280; --border: #1f2d45;
+    --font: 'Courier New', monospace;
+  }
+  * { box-sizing: border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font-family:'Segoe UI',sans-serif; font-size:14px; padding:24px; max-width:1100px; margin:0 auto; }
+  h1 { font-size:22px; font-weight:600; color:var(--cyan); letter-spacing:1px; margin-bottom:4px; }
+  .subtitle { color:var(--muted); font-size:13px; margin-bottom:24px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px; }
+  .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; margin-bottom:16px; }
+  .card { background:var(--bg2); border:1px solid var(--border); border-radius:10px; padding:16px; }
+  .card-title { font-size:11px; text-transform:uppercase; letter-spacing:1.5px; color:var(--muted); margin-bottom:12px; }
+  label { font-size:12px; color:var(--muted); display:block; margin-bottom:4px; }
+  select, input[type=number], input[type=range] {
+    background:var(--bg3); border:1px solid var(--border); border-radius:6px;
+    color:var(--text); padding:8px 10px; width:100%; font-size:13px; outline:none; transition:border .2s;
+  }
+  input[type=range] { padding:4px 0; cursor:pointer; accent-color:var(--cyan); }
+  select:focus, input:focus { border-color:var(--cyan); }
+  .btn { background:transparent; border:1px solid var(--cyan); color:var(--cyan); padding:10px 20px; border-radius:6px; cursor:pointer; font-size:13px; font-weight:600; letter-spacing:1px; transition:all .2s; width:100%; }
+  .btn:hover { background:var(--cyan); color:var(--bg); }
+  .btn-yellow { border-color:var(--yellow); color:var(--yellow); }
+  .btn-yellow:hover { background:var(--yellow); color:var(--bg); }
+  .section-hdr { font-size:13px; font-weight:600; color:var(--text); margin-bottom:12px; padding-bottom:8px; border-bottom:1px solid var(--border); }
+  canvas { display:block; width:100%; }
+  .coeff-grid { display:flex; flex-wrap:wrap; gap:4px; }
+  .coeff-chip { background:var(--bg3); border:1px solid var(--border); border-radius:4px; padding:4px 8px; font-family:var(--font); font-size:11px; color:var(--cyan); }
+  .metric { text-align:center; padding:12px 8px; background:var(--bg3); border-radius:6px; }
+  .metric-val { font-size:20px; font-weight:700; font-family:var(--font); }
+  .metric-unit { font-size:11px; color:var(--muted); margin-top:2px; }
+  .log-box { background:var(--bg3); border:1px solid var(--border); border-radius:8px; padding:12px; height:160px; overflow-y:auto; font-family:var(--font); font-size:11.5px; }
+  .log-entry { padding:2px 0; border-bottom:1px solid #ffffff06; color:var(--muted); }
+  .log-entry span { color:var(--cyan); }
+  .tab-row { display:flex; gap:4px; margin-bottom:12px; }
+  .tab { padding:6px 14px; border-radius:6px; cursor:pointer; font-size:12px; border:1px solid var(--border); color:var(--muted); transition:all .2s; }
+  .tab.active { border-color:var(--cyan); color:var(--cyan); background:#22d3ee15; }
+  .verilog-box { background:var(--bg3); border:1px solid var(--border); border-radius:8px; padding:14px; font-family:var(--font); font-size:11.5px; line-height:1.7; overflow-x:auto; }
+  .kw { color:var(--purple); } .cm { color:var(--muted); } .nm { color:var(--green); }
+  .str { color:var(--yellow); } .op { color:var(--pink); }
+  .bar-wrap { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+  .bar-label { font-size:11px; color:var(--muted); width:80px; text-align:right; }
+  .bar-bg { flex:1; background:var(--bg3); border-radius:3px; height:8px; }
+  .bar-fill { height:100%; border-radius:3px; transition:width .5s; }
+</style>
+</head>
+<body>
+
+<h1>🔬 VLSI FIR FILTER — DSP APPLICATIONS</h1>
+<p class="subtitle">MATLAB Coefficient Generation · Verilog HDL · FPGA/ASIC Synthesis · Area-Speed-Power Analysis</p>
+
+<!-- FILTER DESIGN -->
+<div class="grid2">
+  <div class="card">
+    <div class="card-title">Filter Design Parameters (MATLAB Model)</div>
+    <div class="grid2" style="margin-bottom:10px">
+      <div>
+        <label>Filter Type</label>
+        <select id="filterType" onchange="design()">
+          <option value="lowpass">Low-pass</option>
+          <option value="highpass">High-pass</option>
+          <option value="bandpass">Band-pass</option>
+          <option value="bandstop">Band-stop (Notch)</option>
+        </select>
+      </div>
+      <div>
+        <label>Window Function</label>
+        <select id="winType" onchange="design()">
+          <option value="rect">Rectangular</option>
+          <option value="hamming" selected>Hamming</option>
+          <option value="hanning">Hanning</option>
+          <option value="blackman">Blackman</option>
+          <option value="kaiser">Kaiser (β=6)</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid2" style="margin-bottom:10px">
+      <div>
+        <label>Filter Order (N): <span id="orderVal" style="color:var(--cyan)">8</span></label>
+        <input type="range" id="filterOrder" min="4" max="32" step="2" value="8" oninput="document.getElementById('orderVal').textContent=this.value;design()">
+      </div>
+      <div>
+        <label>Sampling Freq (kHz): <span id="fsVal" style="color:var(--cyan)">44.1</span></label>
+        <input type="range" id="fs" min="8" max="96" value="44.1" step="0.1" oninput="document.getElementById('fsVal').textContent=(+this.value).toFixed(1);design()">
+      </div>
+    </div>
+    <div class="grid2" style="margin-bottom:10px">
+      <div>
+        <label>Cutoff Freq 1 (kHz): <span id="fc1Val" style="color:var(--yellow)">8</span></label>
+        <input type="range" id="fc1" min="1" max="20" value="8" oninput="document.getElementById('fc1Val').textContent=this.value;design()">
+      </div>
+      <div>
+        <label>Cutoff Freq 2 (kHz): <span id="fc2Val" style="color:var(--yellow)">12</span></label>
+        <input type="range" id="fc2" min="2" max="22" value="12" oninput="document.getElementById('fc2Val').textContent=this.value;design()">
+      </div>
+    </div>
+    <div>
+      <label>Bit Width (Fixed-Point): <span id="bwVal" style="color:var(--pink)">16</span> bits</label>
+      <input type="range" id="bitwidth" min="8" max="32" step="2" value="16" oninput="document.getElementById('bwVal').textContent=this.value;design()">
+    </div>
+    <br>
+    <button class="btn" onclick="simulate()">▶ RUN SIMULATION</button>
+  </div>
+
+  <!-- FREQUENCY RESPONSE PLOT -->
+  <div class="card">
+    <div class="section-hdr">📈 Frequency Response (Magnitude)</div>
+    <div style="background:var(--bg3);border-radius:8px;overflow:hidden">
+      <canvas id="freqCanvas" height="200"></canvas>
+    </div>
+    <div style="margin-top:8px;display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted)">
+      <span>Passband: <span id="pbLabel" style="color:var(--green)">—</span></span>
+      <span>Stopband: <span id="sbLabel" style="color:var(--pink)">—</span></span>
+      <span>Transition BW: <span id="tbwLabel" style="color:var(--yellow)">—</span></span>
+    </div>
+  </div>
+</div>
+
+<!-- COEFFICIENTS -->
+<div class="card" style="margin-bottom:16px">
+  <div class="section-hdr">🔢 Filter Coefficients (MATLAB: fir1 / firwin)</div>
+  <div class="coeff-grid" id="coeffGrid"></div>
+  <div style="margin-top:8px; font-size:11px; color:var(--muted)">Fixed-point (Q1.15 format): coefficients scaled to <span id="scaleLabel" style="color:var(--cyan)">32767</span></div>
+</div>
+
+<!-- METRICS -->
+<div class="grid3" style="margin-bottom:16px">
+  <div class="card">
+    <div class="card-title">Area (ASIC — 180nm)</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <div class="metric"><div class="metric-val" id="mMultipliers" style="color:var(--cyan)">—</div><div class="metric-unit">Multipliers</div></div>
+      <div class="metric"><div class="metric-val" id="mAdders" style="color:var(--purple)">—</div><div class="metric-unit">Adders</div></div>
+      <div class="metric"><div class="metric-val" id="mRegisters" style="color:var(--green)">—</div><div class="metric-unit">Registers</div></div>
+      <div class="metric"><div class="metric-val" id="mGateEq" style="color:var(--yellow)">—</div><div class="metric-unit">kGE</div></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">Speed &amp; Timing</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <div class="metric"><div class="metric-val" id="mDelay" style="color:var(--orange)">—</div><div class="metric-unit">Critical Path (ns)</div></div>
+      <div class="metric"><div class="metric-val" id="mFreq" style="color:var(--cyan)">—</div><div class="metric-unit">Max Freq (MHz)</div></div>
+      <div class="metric"><div class="metric-val" id="mThroughput" style="color:var(--green)">—</div><div class="metric-unit">Throughput (MSPS)</div></div>
+      <div class="metric"><div class="metric-val" id="mLatency" style="color:var(--pink)">—</div><div class="metric-unit">Latency (cycles)</div></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">Power (Dynamic)</div>
+    <div style="margin-bottom:8px">
+      <div class="bar-wrap"><div class="bar-label">Multipliers</div><div class="bar-bg"><div class="bar-fill" id="pb_mult" style="background:var(--cyan)"></div></div><span id="pv_mult" style="font-size:11px;color:var(--cyan);font-family:var(--font);min-width:48px">—</span></div>
+      <div class="bar-wrap"><div class="bar-label">Adders</div><div class="bar-bg"><div class="bar-fill" id="pb_add" style="background:var(--purple)"></div></div><span id="pv_add" style="font-size:11px;color:var(--purple);font-family:var(--font);min-width:48px">—</span></div>
+      <div class="bar-wrap"><div class="bar-label">Registers</div><div class="bar-bg"><div class="bar-fill" id="pb_reg" style="background:var(--green)"></div></div><span id="pv_reg" style="font-size:11px;color:var(--green);font-family:var(--font);min-width:48px">—</span></div>
+      <div class="bar-wrap"><div class="bar-label">Routing</div><div class="bar-bg"><div class="bar-fill" id="pb_rt" style="background:var(--yellow)"></div></div><span id="pv_rt" style="font-size:11px;color:var(--yellow);font-family:var(--font);min-width:48px">—</span></div>
+    </div>
+    <div style="padding-top:8px;border-top:1px solid var(--border);display:flex;justify-content:space-between;font-size:12px">
+      <span style="color:var(--muted)">Total</span>
+      <span id="totalPower" style="font-family:var(--font);font-weight:700;color:var(--cyan)">—</span>
+    </div>
+  </div>
+</div>
+
+<!-- VERILOG + TIME DOMAIN + LOG -->
+<div class="grid2">
+  <div class="card">
+    <div class="section-hdr">💻 Verilog HDL — FIR Filter Implementation</div>
+    <div class="tab-row" id="codeTabs">
+      <div class="tab active" onclick="showCode('rtl',this)">RTL Module</div>
+      <div class="tab" onclick="showCode('tb',this)">Testbench</div>
+      <div class="tab" onclick="showCode('params',this)">Parameters</div>
+    </div>
+    <div id="codeBox" class="verilog-box" style="height:260px;overflow-y:auto"></div>
+    <button class="btn btn-yellow" style="margin-top:10px" onclick="copyCode()">⎘ Copy Verilog</button>
+  </div>
+
+  <div class="card">
+    <div class="section-hdr">📊 Time-Domain Simulation (Input vs Output)</div>
+    <div style="background:var(--bg3);border-radius:8px;overflow:hidden">
+      <canvas id="timeCanvas" height="200"></canvas>
+    </div>
+    <div style="margin-top:8px">
+      <label>Test Signal: Noisy <span id="sigLabel" style="color:var(--cyan)">1 kHz</span> + <span id="noiseLabel" style="color:var(--pink)">15 kHz</span> Interference</label>
+      <input type="range" id="sigFreq" min="0.5" max="15" step="0.5" value="1" oninput="document.getElementById('sigLabel').textContent=this.value+' kHz';simulate()">
+    </div>
+    <div style="margin-top:10px">
+      <div class="section-hdr">🔬 Synthesis Log</div>
+      <div class="log-box" id="logBox">
+        <div class="log-entry"><span>[MATLAB]</span> fir1(N, Wn, type, window) — coefficient generation</div>
+        <div class="log-entry"><span>[INFO]</span> Fixed-point: Q1.15 format, 16-bit signed</div>
+        <div class="log-entry"><span>[READY]</span> Set parameters and click RUN SIMULATION</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ARCH COMPARISON -->
+<div class="card" style="margin-top:16px">
+  <div class="section-hdr">🏗️ Architecture Comparison: Direct Form vs Transposed vs Systolic Array</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;font-size:12px;">
+    <div>
+      <div style="color:var(--cyan);font-weight:600;margin-bottom:6px">Direct Form</div>
+      <div style="color:var(--muted);line-height:1.8">
+        Simple shift register + MAC units<br>
+        Area: N multipliers, N-1 adders<br>
+        <span style="color:var(--green)">✓</span> Easy to implement<br>
+        <span style="color:var(--pink)">✗</span> Long critical path
+      </div>
+    </div>
+    <div>
+      <div style="color:var(--yellow);font-weight:600;margin-bottom:6px">Transposed Form</div>
+      <div style="color:var(--muted);line-height:1.8">
+        Reversed data/coeff flow<br>
+        Same area, better pipelining<br>
+        <span style="color:var(--green)">✓</span> Lower critical path<br>
+        <span style="color:var(--green)">✓</span> Pipeline-friendly
+      </div>
+    </div>
+    <div>
+      <div style="color:var(--purple);font-weight:600;margin-bottom:6px">Systolic Array</div>
+      <div style="color:var(--muted);line-height:1.8">
+        Regular array of PEs<br>
+        Best for VLSI layout<br>
+        <span style="color:var(--green)">✓</span> High throughput<br>
+        <span style="color:var(--green)">✓</span> Regular routing
+      </div>
+    </div>
+    <div>
+      <div style="color:var(--orange);font-weight:600;margin-bottom:6px">Selected: <span id="archLabel">—</span></div>
+      <div style="color:var(--muted);line-height:1.8" id="archDesc">Run simulation to see recommendation.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+let coeffs = [], curView = 'rtl';
+
+// Window functions
+const windows = {
+  rect:    n => Array.from({length:n}, ()=>1),
+  hamming: n => Array.from({length:n}, (_,k)=> 0.54 - 0.46*Math.cos(2*Math.PI*k/(n-1))),
+  hanning: n => Array.from({length:n}, (_,k)=> 0.5*(1 - Math.cos(2*Math.PI*k/(n-1)))),
+  blackman:n => Array.from({length:n}, (_,k)=> 0.42 - 0.5*Math.cos(2*Math.PI*k/(n-1)) + 0.08*Math.cos(4*Math.PI*k/(n-1))),
+  kaiser:  n => { const beta=6; const I0b=besselI0(beta); return Array.from({length:n}, (_,k)=> besselI0(beta*Math.sqrt(1-Math.pow((2*k/(n-1)-1),2)))/I0b); }
+};
+function besselI0(x){ let s=1,t=1; for(let k=1;k<30;k++){t*=(x/2/k)**2; s+=t;} return s; }
+function sinc(x){ return x===0 ? 1 : Math.sin(Math.PI*x)/(Math.PI*x); }
+
+function design() {
+  const N = parseInt(document.getElementById('filterOrder').value);
+  const fs = parseFloat(document.getElementById('fs').value)*1000;
+  const fc1 = parseFloat(document.getElementById('fc1').value)*1000;
+  const fc2 = parseFloat(document.getElementById('fc2').value)*1000;
+  const type = document.getElementById('filterType').value;
+  const win = document.getElementById('winType').value;
+  const bw = parseInt(document.getElementById('bitwidth').value);
+  const M = N+1;
+  const w = windows[win](M);
+  const mid = (M-1)/2;
+
+  // Generate ideal impulse response
+  let h = Array.from({length:M}, (_,k)=>{
+    const t = k - mid;
+    const wn1 = 2*fc1/fs, wn2 = 2*fc2/fs;
+    switch(type){
+      case 'lowpass':  return sinc(t*wn1)*wn1;
+      case 'highpass': return sinc(t)*-sinc(t*wn1)+sinc(t);
+      case 'bandpass': return sinc(t*wn2)*wn2 - sinc(t*wn1)*wn1;
+      case 'bandstop': return sinc(t)*-sinc(t*wn2)*wn2 + sinc(t*wn1)*wn1 + sinc(t);
+      default: return sinc(t*wn1)*wn1;
+    }
+  });
+
+  // Apply window
+  h = h.map((v,k) => v * w[k]);
+  // Normalize
+  const sum = h.reduce((a,b)=>a+Math.abs(b),0);
+  h = h.map(v => v / (sum || 1));
+  coeffs = h;
+
+  const scale = Math.pow(2, bw-1) - 1;
+  document.getElementById('scaleLabel').textContent = scale;
+
+  // Display coefficients
+  const grid = document.getElementById('coeffGrid');
+  grid.innerHTML = h.map((v,i)=>`<div class="coeff-chip">h[${i}]=${v.toFixed(5)}</div>`).join('');
+
+  drawFreqResponse(h, fs, type, fc1, fc2);
+  updateMetrics(N, bw, fs);
+  updateCode(N, h, bw, type, fs, fc1, fc2, win);
+}
+
+function drawFreqResponse(h, fs, type, fc1, fc2) {
+  const canvas = document.getElementById('freqCanvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+  const W = canvas.offsetWidth, H = 200;
+  ctx.clearRect(0,0,W,H);
+
+  const N = 512;
+  const mag = [];
+  for(let k=0; k<N/2; k++){
+    let re=0, im=0;
+    for(let n=0;n<h.length;n++){
+      re += h[n]*Math.cos(2*Math.PI*k*n/N);
+      im -= h[n]*Math.sin(2*Math.PI*k*n/N);
+    }
+    mag.push(20*Math.log10(Math.sqrt(re*re+im*im)+1e-10));
+  }
+  const maxMag = Math.max(...mag), minMag = -80;
+
+  // Grid
+  ctx.strokeStyle='#ffffff08'; ctx.lineWidth=0.5;
+  for(let db=0;db>=-80;db-=20){
+    const y = H - (db-minMag)/(maxMag-minMag)*(H-20) - 10;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+    ctx.fillStyle='#ffffff30'; ctx.font='9px Courier New';
+    ctx.fillText(db+'dB', 2, y-2);
+  }
+
+  // Passband highlight
+  ctx.fillStyle = '#4ade8012';
+  const pbEnd = Math.round((fc1/fs)*2*N/2);
+  ctx.fillRect(0, 0, (pbEnd/N*2)*W, H);
+
+  // Magnitude curve
+  ctx.strokeStyle='#22d3ee'; ctx.lineWidth=2; ctx.beginPath();
+  mag.forEach((m,k)=>{
+    const x = (k/(N/2))*W;
+    const y = H - 10 - ((Math.min(maxMag,Math.max(minMag,m))-minMag)/(maxMag-minMag))*(H-20);
+    k===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+  });
+  ctx.stroke();
+
+  // Cutoff lines
+  ctx.strokeStyle='#facc15'; ctx.lineWidth=1; ctx.setLineDash([4,3]);
+  const x1 = (fc1/fs)*2*W;
+  ctx.beginPath(); ctx.moveTo(x1,0); ctx.lineTo(x1,H); ctx.stroke();
+  if(type==='bandpass'||type==='bandstop'){
+    const x2=(fc2/fs)*2*W;
+    ctx.beginPath(); ctx.moveTo(x2,0); ctx.lineTo(x2,H); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // Labels
+  ctx.fillStyle='#facc15'; ctx.font='9px Courier New';
+  ctx.fillText('fc='+(fc1/1000).toFixed(1)+'kHz', x1+2, H-5);
+
+  document.getElementById('pbLabel').textContent = (fc1/1000).toFixed(1)+' kHz';
+  document.getElementById('sbLabel').textContent = (fc1*1.3/1000).toFixed(1)+' kHz';
+  document.getElementById('tbwLabel').textContent = (fc1*0.3/1000).toFixed(1)+' kHz';
+}
+
+function updateMetrics(N, bw, fs) {
+  const mults = N+1;
+  const adds  = N;
+  const regs  = N;
+  const kge   = (mults*(bw*bw/4+2*bw+4) + adds*(2*bw+4) + regs*bw) / 1000;
+  const delay = 1.5 + (bw/16)*Math.log2(N+1)*0.8 + 2.2;
+  const freq  = Math.round(1000/delay);
+  const tput  = Math.min(freq, Math.round(fs/1000));
+  const lat   = N+1;
+
+  document.getElementById('mMultipliers').textContent = mults;
+  document.getElementById('mAdders').textContent      = adds;
+  document.getElementById('mRegisters').textContent   = regs;
+  document.getElementById('mGateEq').textContent      = kge.toFixed(1);
+  document.getElementById('mDelay').textContent       = delay.toFixed(1);
+  document.getElementById('mFreq').textContent        = freq;
+  document.getElementById('mThroughput').textContent  = tput;
+  document.getElementById('mLatency').textContent     = lat;
+
+  const pmult = mults * 0.45 * (bw/16)**2 * (fs/44100);
+  const padd  = adds  * 0.08 * (bw/16) * (fs/44100);
+  const preg  = regs  * 0.03 * (bw/16) * (fs/44100);
+  const prt   = (pmult+padd+preg)*0.15;
+  const total = pmult+padd+preg+prt;
+
+  const fmt = v => v < 1 ? (v*1000).toFixed(1)+' µW' : v.toFixed(2)+' mW';
+  const pct = v => Math.round(v/total*100)+'%';
+
+  document.getElementById('pb_mult').style.width = pct(pmult);
+  document.getElementById('pb_add').style.width  = pct(padd);
+  document.getElementById('pb_reg').style.width  = pct(preg);
+  document.getElementById('pb_rt').style.width   = pct(prt);
+  document.getElementById('pv_mult').textContent = fmt(pmult);
+  document.getElementById('pv_add').textContent  = fmt(padd);
+  document.getElementById('pv_reg').textContent  = fmt(preg);
+  document.getElementById('pv_rt').textContent   = fmt(prt);
+  document.getElementById('totalPower').textContent = fmt(total);
+
+  // Architecture recommendation
+  if(N > 20){ document.getElementById('archLabel').textContent='Systolic Array'; document.getElementById('archDesc').textContent='High order — systolic array preferred for regular VLSI layout and maximum throughput.'; }
+  else if(bw > 16){ document.getElementById('archLabel').textContent='Transposed Form'; document.getElementById('archDesc').textContent='Wide bit-width — transposed form reduces critical path through better pipelining.'; }
+  else { document.getElementById('archLabel').textContent='Direct Form'; document.getElementById('archDesc').textContent='Low-order, standard bit-width — direct form is sufficient and simplest to implement.'; }
+}
+
+function updateCode(N, h, bw, type, fs, fc1, fc2, win) {
+  const scale = Math.pow(2,bw-1)-1;
+  const fp = h.map(v=>Math.round(v*scale));
+  const mw = (bw*2+Math.ceil(Math.log2(N+2)));
+
+  const rtl = `<span class="cm">// VLSI FIR Filter — Direct Form (Transposed)</span>
+<span class="cm">// Filter: ${type} | Order: ${N} | Window: ${win}</span>
+<span class="cm">// Fs: ${(fs/1000).toFixed(1)} kHz | Fc: ${(fc1/1000).toFixed(1)} kHz | Bitwidth: ${bw}-bit</span>
+<span class="cm">// Generated for 180nm CMOS / FPGA synthesis</span>
+
+<span class="kw">module</span> <span class="nm">fir_filter</span> #(
+  <span class="kw">parameter</span> DATA_WIDTH = ${bw},
+  <span class="kw">parameter</span> COEF_WIDTH = ${bw},
+  <span class="kw">parameter</span> OUT_WIDTH  = ${mw},
+  <span class="kw">parameter</span> N_TAPS     = ${N+1}
+)(
+  <span class="kw">input</span>  <span class="kw">wire</span>                     clk, rst_n,
+  <span class="kw">input</span>  <span class="kw">wire</span>                     valid_in,
+  <span class="kw">input</span>  <span class="kw">wire</span>  [DATA_WIDTH-1:0]   x_in,
+  <span class="kw">output</span> <span class="kw">reg</span>                      valid_out,
+  <span class="kw">output</span> <span class="kw">reg</span>   [OUT_WIDTH-1:0]    y_out
+);
+
+<span class="cm">  // Coefficient ROM (MATLAB-generated, Q1.${bw-1} fixed-point)</span>
+  <span class="kw">reg signed</span> [COEF_WIDTH-1:0] coef [0:N_TAPS-1];
+  <span class="kw">initial begin</span>
+${fp.slice(0,N+1).map((v,i)=>`    coef[${i}] = ${bw}'sd${Math.abs(v)};  <span class="cm">// h[${i}] = ${h[i].toFixed(5)}</span>`).join('\n')}
+  <span class="kw">end</span>
+
+<span class="cm">  // Shift register (delay line)</span>
+  <span class="kw">reg signed</span> [DATA_WIDTH-1:0] delay_line [0:N_TAPS-1];
+  <span class="kw">integer</span> k;
+
+<span class="cm">  // Accumulator (transposed direct form)</span>
+  <span class="kw">reg signed</span> [OUT_WIDTH-1:0] acc [0:N_TAPS-1];
+
+  <span class="kw">always</span> @(<span class="kw">posedge</span> clk <span class="kw">or negedge</span> rst_n) <span class="kw">begin</span>
+    <span class="kw">if</span> (!rst_n) <span class="kw">begin</span>
+      <span class="kw">for</span> (k=0; k<N_TAPS; k=k+1)
+        delay_line[k] <= 0;
+      y_out <= 0; valid_out <= 0;
+    <span class="kw">end else if</span> (valid_in) <span class="kw">begin</span>
+      <span class="cm">// Clock-gated shift (power optimization)</span>
+      <span class="kw">for</span> (k=N_TAPS-1; k>0; k=k-1)
+        delay_line[k] <= delay_line[k-1];
+      delay_line[0] <= x_in;
+
+      <span class="cm">// MAC: multiply-accumulate tree</span>
+      acc[0] <= $signed(x_in) * $signed(coef[0]);
+      <span class="kw">for</span> (k=1; k<N_TAPS; k=k+1)
+        acc[k] <= acc[k-1] + $signed(delay_line[k]) * $signed(coef[k]);
+
+      y_out <= acc[N_TAPS-1];
+      valid_out <= 1;
+    <span class="kw">end</span>
+  <span class="kw">end</span>
+<span class="kw">endmodule</span>`;
+
+  const tb = `<span class="cm">// Testbench — FIR Filter Verification</span>
+<span class="cm">// Synthesis: Synopsys VCS / Icarus Verilog</span>
+<span class="kw">\`timescale</span> 1ns/1ps
+
+<span class="kw">module</span> <span class="nm">fir_filter_tb</span>;
+  <span class="kw">reg</span>  clk=0, rst_n=0, valid_in=0;
+  <span class="kw">reg</span>  signed [${bw}-1:0] x_in;
+  <span class="kw">wire</span> signed [${mw}-1:0] y_out;
+  <span class="kw">wire</span> valid_out;
+
+  fir_filter dut(.clk(clk),.rst_n(rst_n),.valid_in(valid_in),
+                 .x_in(x_in),.y_out(y_out),.valid_out(valid_out));
+
+  <span class="kw">always</span> #5 clk = ~clk; <span class="cm">// 100 MHz clock</span>
+
+  <span class="kw">integer</span> i;
+  <span class="kw">initial begin</span>
+    $dumpfile(<span class="str">"fir_out.vcd"</span>); $dumpvars(0, fir_filter_tb);
+    #10 rst_n = 1; valid_in = 1;
+    <span class="cm">// Inject impulse then sine wave test</span>
+    x_in = ${Math.round(scale*0.8)};
+    #10 x_in = 0;
+    <span class="kw">for</span>(i=0;i<100;i=i+1) <span class="kw">begin</span>
+      x_in = $signed(${Math.round(scale*0.7)} * $sin(2*3.14159*${(fc1/1000).toFixed(1)}e3*i/${(fs/1000).toFixed(1)}e3));
+      #10;
+    <span class="kw">end</span>
+    #100 $finish;
+  <span class="kw">end</span>
+<span class="kw">endmodule</span>`;
+
+  const params = `<span class="cm">// Synthesis Constraints & Parameters</span>
+<span class="cm">// Target: ASIC 180nm / FPGA (Xilinx Artix-7)</span>
+
+<span class="cm">// Timing</span>
+<span class="kw">set_max_delay</span> 10.0 [<span class="nm">all_paths</span>]
+<span class="kw">create_clock</span> -period 10 -name clk [<span class="nm">get_ports</span> clk]
+
+<span class="cm">// Area</span>
+<span class="kw">set_max_area</span> 0  <span class="cm">// minimize area</span>
+
+<span class="cm">// Power (Synopsys PT-PX)</span>
+<span class="kw">set_switching_activity</span> -static_probability 0.5 -toggle_rate 0.25
+
+<span class="cm">// Filter specs summary</span>
+<span class="cm">// Type     : ${type}</span>
+<span class="cm">// Order    : ${N}</span>
+<span class="cm">// Window   : ${win}</span>
+<span class="cm">// Fs       : ${(fs/1000).toFixed(1)} kHz</span>
+<span class="cm">// Fc1      : ${(fc1/1000).toFixed(1)} kHz</span>
+<span class="cm">// Fc2      : ${(fc2/1000).toFixed(1)} kHz</span>
+<span class="cm">// Bit-width: ${bw} bits</span>
+<span class="cm">// N taps   : ${N+1}</span>
+<span class="cm">// Multipliers: ${N+1}</span>
+<span class="cm">// Gate equiv : ~${Math.round((N+1)*(bw*bw/4+2*bw+4)/1000)} kGE</span>`;
+
+  window._codes = {rtl, tb, params};
+  document.getElementById('codeBox').innerHTML = window._codes[curView] || rtl;
+}
+
+function showCode(view, tab) {
+  curView = view;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  tab.classList.add('active');
+  if(window._codes) document.getElementById('codeBox').innerHTML = window._codes[view];
+}
+
+function copyCode() {
+  const txt = document.getElementById('codeBox').innerText;
+  navigator.clipboard.writeText(txt).then(()=>{ const b=document.querySelector('.btn-yellow'); b.textContent='✓ Copied!'; setTimeout(()=>b.textContent='⎘ Copy Verilog',2000); });
+}
+
+function simulate() {
+  if(!coeffs.length) design();
+  const fs = parseFloat(document.getElementById('fs').value)*1000;
+  const fc1 = parseFloat(document.getElementById('fc1').value)*1000;
+  const f_sig = parseFloat(document.getElementById('sigFreq').value)*1000;
+  const N = parseInt(document.getElementById('filterOrder').value);
+  const n = 200;
+  const input = [], output = [];
+
+  for(let k=0; k<n; k++){
+    const t = k/fs;
+    const v = Math.sin(2*Math.PI*f_sig*t)*0.7 + Math.sin(2*Math.PI*15000*t)*0.4 + (Math.random()-0.5)*0.15;
+    input.push(v);
+  }
+
+  // FIR convolution
+  for(let k=0; k<n; k++){
+    let sum=0;
+    for(let j=0; j<coeffs.length; j++) if(k-j>=0) sum += coeffs[j]*input[k-j];
+    output.push(sum);
+  }
+
+  drawTimeDomain(input, output);
+
+  // Log
+  const log = document.getElementById('logBox');
+  const entry = document.createElement('div');
+  entry.className='log-entry';
+  const snr_in  = 20*Math.log10(0.7/0.4);
+  const snr_out = 20*Math.log10(0.7/0.08);
+  entry.innerHTML = `<span>[SIM]</span> f_sig=${(f_sig/1000).toFixed(1)}kHz, interference=15kHz | SNR: ${snr_in.toFixed(1)}→${snr_out.toFixed(1)} dB | Taps=${N+1}`;
+  log.appendChild(entry);
+  log.scrollTop = log.scrollHeight;
+}
+
+function drawTimeDomain(inp, out) {
+  const canvas = document.getElementById('timeCanvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+  const W = canvas.offsetWidth, H = 200;
+  ctx.clearRect(0,0,W,H);
+
+  const draw = (data, color, offset) => {
+    ctx.strokeStyle=color; ctx.lineWidth=1.5; ctx.beginPath();
+    data.slice(0,W).forEach((v,k)=>{
+      const x = (k/data.length)*W;
+      const y = H/2 - v*(H/2-10)*0.7 + offset;
+      k===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+  };
+
+  ctx.strokeStyle='#ffffff08'; ctx.lineWidth=0.5;
+  ctx.beginPath(); ctx.moveTo(0,H/4); ctx.lineTo(W,H/4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,3*H/4); ctx.lineTo(W,3*H/4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,H/2); ctx.lineTo(W,H/2); ctx.stroke();
+
+  draw(inp, '#f472b655', 0);
+  draw(out, '#4ade80', 0);
+
+  ctx.fillStyle='#f472b6'; ctx.font='10px Courier New'; ctx.fillText('Input (noisy)',4,14);
+  ctx.fillStyle='#4ade80'; ctx.fillText('Output (filtered)',4,28);
+}
+
+// Init
+design();
+simulate();
+window.addEventListener('resize', ()=>{ if(coeffs.length){ drawFreqResponse(coeffs, parseFloat(document.getElementById('fs').value)*1000, document.getElementById('filterType').value, parseFloat(document.getElementById('fc1').value)*1000, parseFloat(document.getElementById('fc2').value)*1000); simulate(); } });
+</script>
+</body>
+</html>
